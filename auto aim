@@ -1,0 +1,304 @@
+-- 初期ロード
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local player = game.Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local runService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+-- 状態
+local aimEnabled = false
+local headMode = false
+local strength = 1000
+local visCheck = true
+local targetLock = true
+local showCircle = true
+local showDist = true
+
+local fovEnabled = true
+local fovSize = 180
+
+local currentTarget = nil
+
+-- GUI
+local gui = Instance.new("ScreenGui", game.CoreGui)
+
+-- 🔘 丸ボタン（左上ベスト位置）
+local openBtn = Instance.new("TextButton", gui)
+openBtn.Size = UDim2.new(0,30,0,30)
+openBtn.Position = UDim2.new(0,10,0,40) -- 🔥ここ
+openBtn.BackgroundColor3 = Color3.fromRGB(255,120,180)
+openBtn.Text = ""
+Instance.new("UICorner", openBtn).CornerRadius = UDim.new(1,0)
+
+-- 📋 メニュー
+local menuFrame = Instance.new("Frame", gui)
+menuFrame.Size = UDim2.new(0,200,0,240)
+menuFrame.Position = openBtn.Position
+menuFrame.BackgroundColor3 = Color3.fromRGB(0,0,0)
+menuFrame.Visible = false
+
+-- トップバー
+local topBar = Instance.new("Frame", menuFrame)
+topBar.Size = UDim2.new(1,0,0,25)
+topBar.BackgroundColor3 = Color3.fromRGB(20,20,20)
+
+local title = Instance.new("TextLabel", topBar)
+title.Size = UDim2.new(1,-30,1,0)
+title.Position = UDim2.new(0,5,0,0)
+title.Text = "AIMbot"
+title.BackgroundTransparency = 1
+title.TextColor3 = Color3.new(1,1,1)
+
+local closeBtn = Instance.new("TextButton", topBar)
+closeBtn.Size = UDim2.new(0,25,1,0)
+closeBtn.Position = UDim2.new(1,-25,0,0)
+closeBtn.Text = "X"
+
+-- UIコンテナ
+local container = Instance.new("Frame", menuFrame)
+container.Size = UDim2.new(1,0,1,-30)
+container.Position = UDim2.new(0,0,0,30)
+container.BackgroundTransparency = 1
+
+local layout = Instance.new("UIListLayout", container)
+layout.Padding = UDim.new(0,5)
+
+local function makeButton(text)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1,-10,0,25)
+    b.BackgroundColor3 = Color3.fromRGB(30,30,30)
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Text = text
+    b.Parent = container
+    return b
+end
+
+-- UI
+local aimBtn = makeButton("AIM: OFF")
+local headBtn = makeButton("HEAD: OFF")
+
+local strengthBox = Instance.new("TextBox")
+strengthBox.Size = UDim2.new(1,-10,0,25)
+strengthBox.Text = tostring(strength)
+strengthBox.BackgroundColor3 = Color3.fromRGB(30,30,30)
+strengthBox.TextColor3 = Color3.new(1,1,1)
+strengthBox.Parent = container
+
+local visBtn = makeButton("VIS: ON")
+local targetBtn = makeButton("TARGET: ON")
+local circleBtn = makeButton("CIRCLE: ON")
+
+-- ボタン処理
+aimBtn.MouseButton1Click:Connect(function()
+    aimEnabled = not aimEnabled
+    aimBtn.Text = aimEnabled and "AIM: ON" or "AIM: OFF"
+end)
+
+headBtn.MouseButton1Click:Connect(function()
+    headMode = not headMode
+    headBtn.Text = headMode and "HEAD: ON" or "HEAD: OFF"
+end)
+
+visBtn.MouseButton1Click:Connect(function()
+    visCheck = not visCheck
+    visBtn.Text = visCheck and "VIS: ON" or "VIS: OFF"
+end)
+
+targetBtn.MouseButton1Click:Connect(function()
+    targetLock = not targetLock
+    targetBtn.Text = targetLock and "TARGET: ON" or "TARGET: OFF"
+end)
+
+circleBtn.MouseButton1Click:Connect(function()
+    showCircle = not showCircle
+    circleBtn.Text = showCircle and "CIRCLE: ON" or "CIRCLE: OFF"
+end)
+
+strengthBox.FocusLost:Connect(function()
+    local val = tonumber(strengthBox.Text)
+    if val then strength = val end
+end)
+
+-- 開閉
+openBtn.MouseButton1Click:Connect(function()
+    menuFrame.Visible = true
+    openBtn.Visible = false
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    menuFrame.Visible = false
+    openBtn.Visible = true
+end)
+
+-- 🔥 完全ドラッグ
+local dragging = false
+local dragStart
+local startPos
+local draggingObject
+
+local function startDrag(obj, input)
+    dragging = true
+    dragStart = input.Position
+    draggingObject = obj
+    startPos = obj.Position
+end
+
+openBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        startDrag(openBtn, input)
+    end
+end)
+
+topBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        startDrag(menuFrame, input)
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        
+        local delta = input.Position - dragStart
+
+        local newX = startPos.X.Offset + delta.X
+        local newY = startPos.Y.Offset + delta.Y
+
+        local screen = camera.ViewportSize
+
+        local width = draggingObject == openBtn and 30 or 200
+        local height = draggingObject == openBtn and 30 or 240
+
+        newX = math.clamp(newX, 0, screen.X - width)
+        newY = math.clamp(newY, 0, screen.Y - height)
+
+        if draggingObject == openBtn then
+            openBtn.Position = UDim2.new(0,newX,0,newY)
+            menuFrame.Position = openBtn.Position
+        else
+            menuFrame.Position = UDim2.new(0,newX,0,newY)
+            openBtn.Position = menuFrame.Position
+        end
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+-- 🔥 全員輪郭（薄ピンク）
+local highlights = {}
+
+local function updateHighlights()
+    for _,v in pairs(game.Players:GetPlayers()) do
+        if v ~= player and v.Character then
+            if v.Team ~= player.Team then
+                if not highlights[v] then
+                    local h = Instance.new("Highlight")
+                    h.FillTransparency = 1
+                    h.OutlineColor = Color3.fromRGB(255,150,200)
+                    h.Parent = gui
+                    highlights[v] = h
+                end
+                highlights[v].Adornee = v.Character
+            end
+        end
+    end
+end
+
+-- 距離
+local distLabel = Instance.new("TextLabel", gui)
+distLabel.Size = UDim2.new(0,100,0,20)
+distLabel.BackgroundTransparency = 1
+distLabel.TextColor3 = Color3.new(1,1,1)
+distLabel.TextStrokeTransparency = 0
+
+-- FOV
+local function inFOV(pos)
+    if not fovEnabled then return true end
+    local p,on = camera:WorldToViewportPoint(pos)
+    if not on then return false end
+    local c = Vector2.new(camera.ViewportSize.X/2, camera.ViewportSize.Y/2)
+    return (Vector2.new(p.X,p.Y)-c).Magnitude <= fovSize
+end
+
+-- 可視
+local function isVisible(part)
+    if not visCheck then return true end
+    local ray = Ray.new(camera.CFrame.Position, (part.Position - camera.CFrame.Position).Unit * 500)
+    local hit = workspace:FindPartOnRay(ray, player.Character)
+    return hit and hit:IsDescendantOf(part.Parent)
+end
+
+-- ターゲット
+local function getTarget()
+    local closest,dist = nil,math.huge
+
+    for _,v in pairs(game.Players:GetPlayers()) do
+        if v~=player and v.Character and v.Character:FindFirstChild("HumanoidRootPart") then
+            if v.Team == player.Team then continue end
+
+            local root = v.Character.HumanoidRootPart
+            local d = (camera.CFrame.Position-root.Position).Magnitude
+
+            if d<dist and isVisible(root) and inFOV(root.Position) then
+                dist = d
+                closest = v
+            end
+        end
+    end
+
+    return closest
+end
+
+-- エイム
+local currentLook = camera.CFrame.LookVector
+
+runService.RenderStepped:Connect(function()
+
+    updateHighlights()
+
+    local target = getTarget()
+
+    -- 距離表示
+    if showDist and target and target.Character then
+        local root = target.Character:FindFirstChild("HumanoidRootPart")
+        if root then
+            local pos,onScreen = camera:WorldToViewportPoint(root.Position)
+            if onScreen then
+                local dist = (camera.CFrame.Position - root.Position).Magnitude
+                distLabel.Text = math.floor(dist).."m"
+                distLabel.Position = UDim2.new(0,pos.X-50,0,pos.Y-30)
+                distLabel.Visible = true
+            else
+                distLabel.Visible = false
+            end
+        end
+    else
+        distLabel.Visible = false
+    end
+
+    if not aimEnabled then return end
+
+    if target and target.Character then
+        local root = target.Character:FindFirstChild("HumanoidRootPart")
+        local head = target.Character:FindFirstChild("Head")
+
+        if root then
+            local part = (headMode and head) and head or root
+            local predicted = part.Position + root.Velocity * 0.13
+
+            local dir = (predicted - camera.CFrame.Position).Unit
+            local smooth = math.clamp(strength/2000,0.1,0.35)
+
+            currentLook = currentLook:Lerp(dir, smooth)
+
+            camera.CFrame = CFrame.new(
+                camera.CFrame.Position,
+                camera.CFrame.Position + currentLook
+            )
+        end
+    end
+end)
